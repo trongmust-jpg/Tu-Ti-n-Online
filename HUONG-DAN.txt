@@ -1,0 +1,32 @@
+TU TIÊN KÝ - BẢN ONLINE (GIAI ĐOẠN 1)
+=====================================
+Đã có: tài khoản thật lưu trên máy chủ, thấy người chơi khác cùng khu vực,
+chat Thế giới / Khu vực, hiển thị số người đang online.
+Chưa có: đánh quái chung, PvP, giao dịch (giai đoạn 2 và 3).
+
+CÁC FILE
+- server.js        : máy chủ
+- package.json     : danh sách thư viện (chỉ cần "ws")
+- public/game.html : file game (máy chủ tự phát file này)
+
+CHẠY THỬ TRÊN MÁY TÍNH (cần cài Node.js 18 trở lên)
+1. Mở thư mục này trong terminal.
+2. Gõ:  npm install
+3. Gõ:  node server.js
+4. Mở trình duyệt: http://localhost:8080
+   Muốn thử nhiều người: mở thêm cửa sổ ẩn danh, đăng ký tài khoản khác.
+
+ĐƯA LÊN INTERNET (ví dụ Render.com, gói rẻ/miễn phí)
+1. Tạo tài khoản Render, chọn New > Web Service, tải thư mục này lên (qua GitHub).
+2. Build Command:  npm install
+3. Start Command:  node server.js
+4. Render cấp cho bạn một địa chỉ https://...onrender.com - gửi bạn bè địa chỉ đó.
+5. QUAN TRỌNG: dữ liệu lưu ở file data/db.json. Gói miễn phí sẽ XÓA file này khi
+   máy chủ khởi động lại. Hãy gắn thêm ổ đĩa lưu trữ (Disk) mount vào thư mục data,
+   hoặc đặt biến môi trường DATA_DIR trỏ tới ổ đĩa đó.
+
+LƯU Ý
+- Máy chủ hiện tin dữ liệu nhân vật do máy người chơi gửi lên, nên người có kỹ thuật
+  có thể gian lận. Phù hợp để chơi thử với bạn bè; giai đoạn 2-3 sẽ chuyển phần
+  tính toán quan trọng sang máy chủ.
+- Mỗi tài khoản chỉ đăng nhập được ở một nơi; đăng nhập mới sẽ đẩy phiên cũ ra.
