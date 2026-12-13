@@ -43,6 +43,8 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 600 * 1024 });
 const sessions = new Set();   // mọi kết nối
 const byUser = new Map();     // tên tài khoản -> session
+const hostOf = {};            // khu vực -> session đang làm 'chủ khu' (chạy quái)
+const zfull = {};             // khu vực -> bản chụp đầy đủ quái gần nhất
 let nextId = 1;
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, +v || 0));
 const clean = (s, n) => String(s == null ? '' : s).replace(/[<>&"'\\]/g, '').slice(0, n);
@@ -60,6 +62,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     sessions.delete(s);
     if (s.user && byUser.get(s.user) === s) byUser.delete(s.user);
+    s.rk = null;
     if (s.joined) broadcast({ t: 'sys', m: s.p.n + ' đã rời khỏi thế giới.' }, (x) => x.joined);
   });
   ws.on('error', () => {});
@@ -111,6 +114,33 @@ function handle(s, m) {
     p.hp = num(m.hp, 0, 1); p.mv = m.mv ? 1 : 0; p.a = m.a | 0; p.sit = m.sit ? 1 : 0;
     return;
   }
+  // ---- quái dùng chung: một người chơi trong khu làm 'chủ khu' chạy quái, máy chủ chuyển tiếp
+  const mapOf = s.p.map, isHost = hostOf[mapOf] === s;
+  const inMap = (f) => { for (const o of sessions) if (o !== s && o.joined && o.p.map === mapOf) f(o); };
+  if (m.t === 'zfull' && isHost && Array.isArray(m.list) && m.list.length < 400) {
+    zfull[mapOf] = { t: 'zfull', map: mapOf, list: m.list };
+    inMap((o) => send(o, zfull[mapOf])); return;
+  }
+  if (m.t === 'mon' && isHost && Array.isArray(m.list)) {
+    inMap((o) => { const f = m.list.filter((e) => Math.hypot(e[1] - o.p.x, e[2] - o.p.y) < 1150); if (f.length) send(o, { t: 'mon', map: mapOf, list: f }); });
+    return;
+  }
+  if (m.t === 'mhit') {
+    const hs = hostOf[mapOf];
+    if (hs && hs !== s) send(hs, { t: 'mhit', from: s.id, i: m.i | 0, d: num(m.d, 0, 1e13), po: m.po ? 1 : 0, pd: num(m.pd, 0, 1e13) });
+    return;
+  }
+  if ((m.t === 'rew' || m.t === 'hurt') && isHost) {
+    let target = null; inMap((o) => { if (o.id === m.to) target = o; });
+    if (!target) return;
+    if (m.t === 'hurt') send(target, { t: 'hurt', d: num(m.d, 0, 1e13), ab: Array.isArray(m.ab) ? m.ab.slice(0, 8).map((x) => clean(x, 10)) : 0, el: clean(m.el, 3) });
+    else if (m.e && typeof m.e === 'object') send(target, { t: 'rew', e: m.e });
+    return;
+  }
+  if (m.t === 'ev' && isHost) {
+    const o2 = { t: 'ev', k: clean(m.k, 8), a: m.a && typeof m.a === 'object' ? m.a : undefined, x: num(m.x, 0, 5000), y: num(m.y, 0, 5000), r: num(m.r, 0, 2000), n: clean(m.n, 30) };
+    inMap((o) => send(o, o2)); return;
+  }
   if (m.t === 'chat') {
     const now = Date.now(); if (now - s.lastChat < 800) return; s.lastChat = now;
     const txt = clean(m.m, 120).trim(); if (!txt) return;
@@ -128,9 +158,20 @@ setInterval(() => {
   if (!list.length) return;
   const byMap = {};
   for (const s of list) (byMap[s.p.map] = byMap[s.p.map] || []).push(s);
+  // bầu chủ khu: giữ người cũ nếu còn ở đó, nếu không chọn người vào sớm nhất
+  for (const map in byMap) {
+    const arr = byMap[map], h = hostOf[map];
+    if (!h || !h.joined || h.p.map !== map || !arr.includes(h)) hostOf[map] = arr[0];
+  }
+  for (const map in hostOf) if (!byMap[map]) { delete hostOf[map]; delete zfull[map]; }
   for (const s of list) {
     const others = byMap[s.p.map].filter((o) => o !== s).map((o) => o.p);
     send(s, { t: 'pl', n: list.length, list: others });
+    const isH = hostOf[s.p.map] === s, key = s.p.map + '|' + (isH ? 1 : 0);
+    if (s.rk !== key) {
+      s.rk = key; send(s, { t: 'role', map: s.p.map, host: isH });
+      if (!isH && zfull[s.p.map]) send(s, zfull[s.p.map]);
+    }
   }
 }, 100);
 
